@@ -32,11 +32,15 @@ func TestSecurityDependencyOwnership(t *testing.T) {
 		indirect bool
 	}
 	required := map[string]requirement{
-		"github.com/GoCodeAlone/workflow-plugin-agent": {version: "v0.12.10"},
-		"github.com/moby/moby/api":                     {version: "v1.55.0", indirect: true},
-		"github.com/moby/moby/client":                  {version: "v0.5.0", indirect: true},
-		"github.com/ollama/ollama":                     {version: "v0.32.4", indirect: true},
-		"google.golang.org/grpc":                       {version: "v1.82.1"},
+		"github.com/GoCodeAlone/workflow":                                 {version: "v0.101.3"},
+		"github.com/GoCodeAlone/workflow-plugin-agent":                    {version: "v0.13.0"},
+		"github.com/firebase/genkit/go":                                   {version: "v1.15.0", indirect: true},
+		"github.com/jackc/pgx/v5":                                         {version: "v5.14.1", indirect: true},
+		"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp": {version: "v1.48.0", indirect: true},
+		"github.com/moby/moby/api":                                        {version: "v1.55.0", indirect: true},
+		"github.com/moby/moby/client":                                     {version: "v0.5.0", indirect: true},
+		"github.com/ollama/ollama":                                        {version: "v0.32.4", indirect: true},
+		"google.golang.org/grpc":                                          {version: "v1.85.0"},
 	}
 
 	found := make(map[string]*modfile.Require, len(required))

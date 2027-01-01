@@ -60,10 +60,9 @@ homebrew_casks:
       email: bot@goreleaser.com
     hooks:
       post:
-        install: |
-          # Ad-hoc codesign so macOS Gatekeeper allows execution
-          if OS.mac?
-            system_command "/usr/bin/codesign", args: ["--force", "--sign", "-", "#{staged_path}/ratchet"]
+        install_steps: |
+          on_macos do
+            run "/usr/bin/codesign", args: ["--force", "--sign", "-", "{{ .StagedPath }}/ratchet"]
           end
 
 release:
