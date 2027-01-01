@@ -31,11 +31,16 @@ ratchet --version
 If you prefer to move from the Formula to the cask, uninstall the Formula first,
 then install the cask.
 
-You can also install from source:
+You can also install from source with Go 1.27.2 or newer (CI uses Go 1.27.5):
 
 ```sh
 go install github.com/GoCodeAlone/ratchet-cli/cmd/ratchet@latest
 ```
+
+The selected Workflow dependency graph includes PostgreSQL driver pgx v5.14.1.
+If a configured workflow uses PostgreSQL through that driver, use PostgreSQL 15
+or newer and verify that the configured TLS host matches the certificate when
+using `sslmode=verify-ca`. Ordinary CLI use does not require PostgreSQL.
 
 Release artifacts are available on
 [GitHub Releases](https://github.com/GoCodeAlone/ratchet-cli/releases). They

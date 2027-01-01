@@ -10,13 +10,15 @@ import (
 )
 
 type workflowFile struct {
+	Env  map[string]string      `yaml:"env"`
 	Jobs map[string]workflowJob `yaml:"jobs"`
 }
 
 type workflowJob struct {
-	RunsOn string         `yaml:"runs-on"`
-	Needs  any            `yaml:"needs"`
-	Steps  []workflowStep `yaml:"steps"`
+	Env    map[string]string `yaml:"env"`
+	RunsOn string            `yaml:"runs-on"`
+	Needs  any               `yaml:"needs"`
+	Steps  []workflowStep    `yaml:"steps"`
 }
 
 type workflowStep struct {
@@ -30,6 +32,7 @@ type workflowStep struct {
 
 func TestCIReleaseCheckJob(t *testing.T) {
 	workflow := loadWorkflow(t, ".github/workflows/ci.yml")
+	requirePublicModuleWorkflow(t, workflow)
 	job := requireJob(t, workflow, "release-check")
 	if job.RunsOn != "ubuntu-latest" {
 		t.Fatalf("release-check runs-on = %q, want ubuntu-latest", job.RunsOn)
@@ -38,9 +41,8 @@ func TestCIReleaseCheckJob(t *testing.T) {
 		return step.Uses == "actions/checkout@v7" && step.With["fetch-depth"] == "0"
 	}, "checkout with fetch-depth 0")
 	requireStep(t, job, func(step workflowStep) bool {
-		return step.Uses == "actions/setup-go@v7" && step.With["go-version"] == "1.26"
-	}, "setup-go 1.26")
-	requireRun(t, job, "Configure Git for private modules", `url."https://${{ secrets.GITHUB_TOKEN }}@github.com/".insteadOf`)
+		return step.Uses == "actions/setup-go@v7" && step.With["go-version"] == "1.27.5"
+	}, "setup-go 1.27.5")
 	requireGoReleaserStep(t, job, "check")
 	requireGoReleaserStep(t, job, "release --snapshot --clean --skip=publish")
 	requireRun(t, job, "Check release artifacts", "scripts/check-release-artifacts.sh --manifest-only dist")
@@ -148,6 +150,9 @@ func TestCITUISmokeAndTapPreflightJobs(t *testing.T) {
 	requireRun(t, windowsSmoke, "Run Windows ConPTY smoke tests", "WindowsConPTY")
 
 	tap := requireJob(t, workflow, "tap-preflight")
+	if tap.Env["GH_TOKEN"] != "${{ secrets.GITHUB_TOKEN }}" {
+		t.Fatal("tap preflight lost its scoped read credential")
+	}
 	requireRun(t, tap, "Clone Homebrew tap", "gh repo clone GoCodeAlone/homebrew-tap")
 	requireRun(t, tap, "Run tap preflight", "RATCHET_RELEASE_GUARD_MODE=tap-preflight")
 	requireRun(t, tap, "Run tap preflight", "RATCHET_RELEASE_GUARD_TAP=")
@@ -231,7 +236,10 @@ func TestCIIsolatesACPClientLifecycleBinarySmoke(t *testing.T) {
 func TestReleaseWorkflowPrePublishGuards(t *testing.T) {
 	workflow := loadWorkflow(t, ".github/workflows/release.yml")
 	job := requireJob(t, workflow, "release")
-	requireRun(t, job, "Configure Git for private modules", `url."https://${{ secrets.GITHUB_TOKEN }}@github.com/".insteadOf`)
+	requirePublicModuleWorkflow(t, workflow)
+	if job.Env["GH_TOKEN"] != "${{ secrets.RELEASES_TOKEN || github.token }}" {
+		t.Fatal("release lost its scoped read credential")
+	}
 	requireGoReleaserStep(t, job, "check")
 	requireGoReleaserStep(t, job, "release --snapshot --clean --skip=publish")
 	requireRun(t, job, "Check snapshot release artifacts", "scripts/check-release-artifacts.sh --manifest-only dist")
@@ -242,6 +250,7 @@ func TestReleaseWorkflowPrePublishGuards(t *testing.T) {
 		return step.Name == "Publish GitHub draft with GoReleaser" &&
 			step.Uses == "goreleaser/goreleaser-action@v7" &&
 			step.With["args"] == "release --clean" &&
+			step.Env["GITHUB_TOKEN"] == "${{ secrets.GITHUB_TOKEN }}" &&
 			step.Env["HOMEBREW_TAP_TOKEN"] == ""
 	}, "GoReleaser draft publish without HOMEBREW_TAP_TOKEN")
 
@@ -291,6 +300,73 @@ func TestWorkflowsAvoidStaleWindowsRunnerAndReleaseExeExecution(t *testing.T) {
 	}
 	if strings.Contains(raw, "./ratchet.exe") || strings.Contains(raw, " ratchet.exe") {
 		t.Fatalf("release workflow must not execute ratchet.exe")
+	}
+}
+
+func requirePublicModuleWorkflow(t *testing.T, workflow workflowFile) {
+	t.Helper()
+	for _, violation := range publicModuleWorkflowViolations(workflow) {
+		t.Error(violation)
+	}
+}
+
+func publicModuleWorkflowViolations(workflow workflowFile) []string {
+	var violations []string
+	checkEnv := func(where string, env map[string]string) {
+		for key, value := range env {
+			switch strings.ToUpper(key) {
+			case "GOPRIVATE", "GONOPROXY", "GONOSUMDB", "GONOSUMCHECK", "GOINSECURE":
+				if strings.TrimSpace(value) != "" && value != "none" {
+					violations = append(violations, where+" contains a public module verification bypass: "+key)
+				}
+			case "GOSUMDB":
+				if value != "" && value != "sum.golang.org" {
+					violations = append(violations, where+" overrides the public checksum database")
+				}
+			}
+		}
+	}
+	checkEnv("workflow", workflow.Env)
+	for name, job := range workflow.Jobs {
+		checkEnv(name, job.Env)
+		for _, step := range job.Steps {
+			checkEnv(name+"/"+step.Name, step.Env)
+			if step.Name == "Configure Git for private modules" ||
+				strings.Contains(strings.ToLower(step.Run), "insteadof") ||
+				strings.Contains(strings.ToLower(step.With["script"]), "insteadof") {
+				violations = append(violations, name+" contains a Git credential URL rewrite")
+			}
+			if step.Uses == "actions/setup-go@v7" && step.With["go-version"] != "1.27.5" {
+				violations = append(violations, name+" does not use the qualified Go compiler")
+			}
+		}
+	}
+	return violations
+}
+
+func TestPublicModuleWorkflowViolations(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		env    map[string]string
+		jobEnv map[string]string
+		step   workflowStep
+		want   bool
+	}{
+		{name: "public", step: workflowStep{Uses: "actions/setup-go@v7", With: map[string]string{"go-version": "1.27.5"}}},
+		{name: "scoped tap token", jobEnv: map[string]string{"GH_TOKEN": "synthetic"}, step: workflowStep{Name: "Clone Homebrew tap", Run: "gh repo clone GoCodeAlone/homebrew-tap", Env: map[string]string{"HOMEBREW_TAP_TOKEN": "synthetic"}}},
+		{name: "wildcard private", env: map[string]string{"GOPRIVATE": "github.com/GoCodeAlone/*"}, want: true},
+		{name: "checksum exemption", jobEnv: map[string]string{"GONOSUMCHECK": "github.com/GoCodeAlone/*"}, want: true},
+		{name: "checksum off", step: workflowStep{Env: map[string]string{"GOSUMDB": "off"}}, want: true},
+		{name: "credential rewrite", step: workflowStep{Run: "git config --global url.synthetic.insteadOf https://github.com/"}, want: true},
+		{name: "legacy named credential step", step: workflowStep{Name: "Configure Git for private modules"}, want: true},
+		{name: "old compiler", step: workflowStep{Uses: "actions/setup-go@v7", With: map[string]string{"go-version": "1.26"}}, want: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := publicModuleWorkflowViolations(workflowFile{Env: tc.env, Jobs: map[string]workflowJob{"test": {Env: tc.jobEnv, Steps: []workflowStep{tc.step}}}})
+			if (len(got) > 0) != tc.want {
+				t.Fatalf("public module workflow violations = %v, want violation = %t", got, tc.want)
+			}
+		})
 	}
 }
 

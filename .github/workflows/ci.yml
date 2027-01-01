@@ -10,10 +10,6 @@ permissions:
   contents: read
   packages: read
 
-env:
-  GOPRIVATE: github.com/GoCodeAlone/*
-  GONOSUMCHECK: github.com/GoCodeAlone/*
-
 jobs:
   build:
     name: Build
@@ -22,10 +18,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.26"
+          go-version: "1.27.5"
           cache: true
-      - name: Configure Git for private modules
-        run: git config --global url."https://${{ secrets.GITHUB_TOKEN }}@github.com/".insteadOf "https://github.com/"
       - name: Build
         run: go build ./...
 
@@ -36,10 +30,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.26"
+          go-version: "1.27.5"
           cache: true
-      - name: Configure Git for private modules
-        run: git config --global url."https://${{ secrets.GITHUB_TOKEN }}@github.com/".insteadOf "https://github.com/"
       - name: Build Windows binaries
         run: |
           out="$(mktemp -d "$RUNNER_TEMP/ratchet-windows-XXXXXX")"
@@ -53,10 +45,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.26"
+          go-version: "1.27.5"
           cache: true
-      - name: Configure Git for private modules
-        run: git config --global url."https://${{ secrets.GITHUB_TOKEN }}@github.com/".insteadOf "https://github.com/"
       - name: Build and run Windows command binary
         run: |
           $out = Join-Path $env:RUNNER_TEMP "ratchet-release-smoke"
@@ -75,10 +65,8 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.26"
+          go-version: "1.27.5"
           cache: true
-      - name: Configure Git for private modules
-        run: git config --global url."https://${{ secrets.GITHUB_TOKEN }}@github.com/".insteadOf "https://github.com/"
       - name: GoReleaser check
         uses: goreleaser/goreleaser-action@v7
         with:
@@ -106,10 +94,8 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.26"
+          go-version: "1.27.5"
           cache: true
-      - name: Configure Git for private modules
-        run: git config --global url."https://${{ secrets.GITHUB_TOKEN }}@github.com/".insteadOf "https://github.com/"
       - name: Run untagged smoke tests
         run: go test ./cmd/ratchet ./internal/tui -run 'HarnessSmoke|TUIBinarySmoke|StartupSmoke' -count=1 -timeout=10m
       - name: Run tagged client smoke tests
@@ -138,10 +124,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.26"
+          go-version: "1.27.5"
           cache: true
-      - name: Configure Git for private modules
-        run: git config --global url."https://${{ secrets.GITHUB_TOKEN }}@github.com/".insteadOf "https://github.com/"
       - name: Run Windows ACP background persistence tests
         run: go test ./internal/acpclient -run '^TestBackgroundWindows' -count=1
       - name: Run ACP client lifecycle smoke
@@ -168,10 +152,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.26"
+          go-version: "1.27.5"
           cache: true
-      - name: Configure Git for private modules
-        run: git config --global url."https://${{ secrets.GITHUB_TOKEN }}@github.com/".insteadOf "https://github.com/"
       - name: Clone Homebrew tap
         run: gh repo clone GoCodeAlone/homebrew-tap "$RUNNER_TEMP/homebrew-tap"
       - name: Run tap preflight
@@ -188,10 +170,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.26"
+          go-version: "1.27.5"
           cache: true
-      - name: Configure Git for private modules
-        run: git config --global url."https://${{ secrets.GITHUB_TOKEN }}@github.com/".insteadOf "https://github.com/"
       - name: Run ACP client binary smoke
         run: go test ./cmd/ratchet -run '^TestACPClientExecBinarySmoke$' -count=1 -timeout=10m
       - name: Run ACP client lifecycle smoke
@@ -211,10 +191,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.26"
+          go-version: "1.27.5"
           cache: true
-      - name: Configure Git for private modules
-        run: git config --global url."https://${{ secrets.GITHUB_TOKEN }}@github.com/".insteadOf "https://github.com/"
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
@@ -227,9 +205,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.26"
+          go-version: "1.27.5"
           cache: true
-      - name: Configure Git for private modules
-        run: git config --global url."https://${{ secrets.GITHUB_TOKEN }}@github.com/".insteadOf "https://github.com/"
       - name: Go vet
         run: go vet ./...
