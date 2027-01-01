@@ -15,6 +15,7 @@ type workflowFile struct {
 }
 
 type workflowJob struct {
+	Name   string            `yaml:"name"`
 	Env    map[string]string `yaml:"env"`
 	RunsOn string            `yaml:"runs-on"`
 	Needs  any               `yaml:"needs"`
@@ -22,6 +23,7 @@ type workflowJob struct {
 }
 
 type workflowStep struct {
+	If    string            `yaml:"if"`
 	Name  string            `yaml:"name"`
 	Uses  string            `yaml:"uses"`
 	Run   string            `yaml:"run"`
@@ -63,7 +65,7 @@ func TestWorkflowActionRuntimeMajors(t *testing.T) {
 		"actions/setup-go@v5",
 		"actions/upload-artifact@v4",
 		"actions/github-script@v7",
-		"codecov/codecov-action@v4",
+		"codecov/codecov-action",
 		"golangci/golangci-lint-action@v8",
 		"require('@actions/github')",
 	}
@@ -76,8 +78,6 @@ func TestWorkflowActionRuntimeMajors(t *testing.T) {
 			name: "CI",
 			path: ".github/workflows/ci.yml",
 			required: []string{
-				"actions/upload-artifact@v7",
-				"codecov/codecov-action@v7",
 				"golangci/golangci-lint-action@v9",
 			},
 		},
@@ -110,6 +110,38 @@ func TestWorkflowActionRuntimeMajors(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCIPreservesRaceCoverageWithoutExternalUploader(t *testing.T) {
+	workflow := loadWorkflow(t, ".github/workflows/ci.yml")
+	for id, name := range map[string]string{
+		"test":                 "Test",
+		"tui-smoke":            "TUI Smoke",
+		"windows-conpty-smoke": "Windows ConPTY Smoke",
+		"windows-build":        "Windows Build",
+	} {
+		if got := requireJob(t, workflow, id).Name; got != name {
+			t.Errorf("required job %s name = %q, want %q", id, got, name)
+		}
+	}
+	job := requireJob(t, workflow, "test")
+	const race = "go test -race -coverprofile=coverage.out -covermode=atomic -skip '^(TestACPClientExecBinarySmoke|TestACPClientLifecycleBinarySmoke)' ./..."
+	const check = "test -s coverage.out\ntest \"$(head -n 1 coverage.out)\" = 'mode: atomic'\ntest \"$(wc -l < coverage.out)\" -gt 1\ngo tool cover -func=coverage.out >/dev/null\n"
+	const upload = "actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a"
+	requireStep(t, job, func(step workflowStep) bool {
+		return step.Name == "Test with race detector" && step.Run == race && step.If == ""
+	}, "unchanged race coverage command")
+	requireStep(t, job, func(step workflowStep) bool {
+		return step.Name == "Require race coverage profile" && step.Run == check && step.If == ""
+	}, "nonempty atomic coverage with valid records")
+	requireStep(t, job, func(step workflowStep) bool {
+		return step.Name == "Upload race coverage artifact" && step.Uses == upload && step.If == "" &&
+			step.With["name"] == "ratchet-race-coverage" && step.With["path"] == "coverage.out" &&
+			step.With["if-no-files-found"] == "error"
+	}, "pinned first-party coverage artifact")
+	raw := loadWorkflowRaw(t, ".github/workflows/ci.yml")
+	requireTextOrder(t, raw, "Test with race detector", "Require race coverage profile")
+	requireTextOrder(t, raw, "Require race coverage profile", "Upload race coverage artifact")
 }
 
 func TestCIWindowsBuildUsesRunnerTemp(t *testing.T) {
