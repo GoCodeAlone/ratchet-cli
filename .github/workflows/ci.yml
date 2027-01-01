@@ -70,12 +70,12 @@ jobs:
       - name: GoReleaser check
         uses: goreleaser/goreleaser-action@v7
         with:
-          version: "~> v2"
+          version: "v2.20.7"
           args: check
       - name: GoReleaser snapshot
         uses: goreleaser/goreleaser-action@v7
         with:
-          version: "~> v2"
+          version: "v2.20.7"
           args: release --snapshot --clean --skip=publish
       - name: Check release artifacts
         run: scripts/check-release-artifacts.sh --manifest-only dist
@@ -203,7 +203,7 @@ jobs:
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.11.3
+          version: v2.16.0
 
   vet:
     name: Vet

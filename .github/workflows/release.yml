@@ -19,12 +19,12 @@ jobs:
       - name: GoReleaser check
         uses: goreleaser/goreleaser-action@v7
         with:
-          version: "~> v2"
+          version: "v2.20.7"
           args: check
       - name: GoReleaser snapshot
         uses: goreleaser/goreleaser-action@v7
         with:
-          version: "~> v2"
+          version: "v2.20.7"
           args: release --snapshot --clean --skip=publish
       - name: Check snapshot release artifacts
         run: scripts/check-release-artifacts.sh --manifest-only dist
@@ -40,7 +40,7 @@ jobs:
       - name: Publish GitHub draft with GoReleaser
         uses: goreleaser/goreleaser-action@v7
         with:
-          version: "~> v2"
+          version: "v2.20.7"
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

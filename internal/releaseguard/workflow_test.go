@@ -55,6 +55,39 @@ func TestCIReleaseCheckJob(t *testing.T) {
 	}, "upload ratchet-snapshot-dist artifact")
 }
 
+func TestCIUsesCompatibleLinterAndCaskHook(t *testing.T) {
+	workflow := loadWorkflow(t, ".github/workflows/ci.yml")
+	requireStep(t, requireJob(t, workflow, "lint"), func(step workflowStep) bool {
+		return step.Uses == "golangci/golangci-lint-action@v9" &&
+			step.With["version"] == "v2.16.0"
+	}, "Go 1.27 compatible golangci-lint")
+	cfg, err := LoadGoReleaserConfig(filepath.Join(repoRoot(t), ".goreleaser.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateHomebrewCaskConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(repoRoot(t), ".goreleaser.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cask struct {
+		Homebrew []struct {
+			Hooks struct {
+				Post map[string]string `yaml:"post"`
+			} `yaml:"hooks"`
+		} `yaml:"homebrew_casks"`
+	}
+	if err := yaml.Unmarshal(raw, &cask); err != nil {
+		t.Fatal(err)
+	}
+	const want = "on_macos do\n  run \"/usr/bin/codesign\", args: [\"--force\", \"--sign\", \"-\", \"{{ .StagedPath }}/ratchet\"]\nend\n"
+	if len(cask.Homebrew) != 1 || len(cask.Homebrew[0].Hooks.Post) != 1 || cask.Homebrew[0].Hooks.Post["install_steps"] != want {
+		t.Fatal("Homebrew cask must retain the macOS signing hook using the supported install_steps syntax")
+	}
+}
+
 func TestWorkflowActionRuntimeMajors(t *testing.T) {
 	common := []string{
 		"actions/checkout@v7",
@@ -281,6 +314,7 @@ func TestReleaseWorkflowPrePublishGuards(t *testing.T) {
 	requireStep(t, job, func(step workflowStep) bool {
 		return step.Name == "Publish GitHub draft with GoReleaser" &&
 			step.Uses == "goreleaser/goreleaser-action@v7" &&
+			step.With["version"] == "v2.20.7" &&
 			step.With["args"] == "release --clean" &&
 			step.Env["GITHUB_TOKEN"] == "${{ secrets.GITHUB_TOKEN }}" &&
 			step.Env["HOMEBREW_TAP_TOKEN"] == ""
@@ -445,7 +479,7 @@ func requireGoReleaserStep(t *testing.T, job workflowJob, args string) {
 	t.Helper()
 	requireStep(t, job, func(step workflowStep) bool {
 		return step.Uses == "goreleaser/goreleaser-action@v7" &&
-			step.With["version"] == "~> v2" &&
+			step.With["version"] == "v2.20.7" &&
 			step.With["args"] == args
 	}, "GoReleaser action args "+args)
 }
